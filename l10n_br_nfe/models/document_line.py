@@ -515,7 +515,7 @@ class NFeLine(spec_models.StackedModel):
             xsd_fields.remove("nfe40_IPI")
 
         # Export IBSCBS if there are values
-        if self.ibs_value or self.cbs_value:
+        if self.ibs_tax_id or self.cbs_tax_id:
             # Get tax classification code
             c_class_trib = "000001"
             if self.tax_classification_id and self.tax_classification_id.code:
