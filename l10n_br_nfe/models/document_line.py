@@ -5,7 +5,7 @@
 import sys
 from enum import Enum
 
-from nfelib.nfe.bindings.v4_0.dfe_tipos_basicos_v1_00 import Tcibs, TtribNfe
+from nfelib.nfe.bindings.v4_0.dfe_tipos_basicos_v1_00 import TcibsNfe, TtribNfe
 
 from odoo import api, fields
 
@@ -255,25 +255,25 @@ class NFeLine(spec_models.StackedModel):
             v_cbs = self.cbs_value or (v_bc * p_cbs / 100) if p_cbs else 0.0
 
             # Build gIBSUF
-            gibsuf = Tcibs.GIbsuf(
+            gibsuf = TcibsNfe.GIbsuf(
                 pIBSUF=f"{p_ibs_uf:.4f}",
                 vIBSUF=f"{v_ibs_uf:.2f}",
             )
 
             # Build gIBSMun
-            gibsmun = Tcibs.GIbsmun(
+            gibsmun = TcibsNfe.GIbsmun(
                 pIBSMun=f"{p_ibs_mun:.4f}",
                 vIBSMun=f"{v_ibs_mun:.2f}",
             )
 
             # Build gCBS
-            gcbs = Tcibs.GCbs(
+            gcbs = TcibsNfe.GCbs(
                 pCBS=f"{p_cbs:.4f}",
                 vCBS=f"{v_cbs:.2f}",
             )
 
             # Build gIBSCBS (Tcibs)
-            gibscbs = Tcibs(
+            gibscbs = TcibsNfe(
                 vBC=f"{v_bc:.2f}",
                 gIBSUF=gibsuf,
                 gIBSMun=gibsmun,
@@ -336,25 +336,25 @@ class NFeLine(spec_models.StackedModel):
             v_cbs = self.cbs_value or (v_bc * p_cbs / 100) if p_cbs else 0.0
 
             # Build gIBSUF
-            gibsuf = Tcibs.GIbsuf(
+            gibsuf = TcibsNfe.GIbsuf(
                 pIBSUF=f"{p_ibs_uf:.4f}",
                 vIBSUF=f"{v_ibs_uf:.2f}",
             )
 
             # Build gIBSMun
-            gibsmun = Tcibs.GIbsmun(
+            gibsmun = TcibsNfe.GIbsmun(
                 pIBSMun=f"{p_ibs_mun:.4f}",
                 vIBSMun=f"{v_ibs_mun:.2f}",
             )
 
             # Build gCBS
-            gcbs = Tcibs.GCbs(
+            gcbs = TcibsNfe.GCbs(
                 pCBS=f"{p_cbs:.4f}",
                 vCBS=f"{v_cbs:.2f}",
             )
 
             # Build gIBSCBS (Tcibs)
-            gibscbs = Tcibs(
+            gibscbs = TcibsNfe(
                 vBC=f"{v_bc:.2f}",
                 gIBSUF=gibsuf,
                 gIBSMun=gibsmun,
@@ -554,25 +554,25 @@ class NFeLine(spec_models.StackedModel):
             v_cbs = self.cbs_value or (v_bc * p_cbs / 100) if p_cbs else 0.0
 
             # Build gIBSUF
-            gibsuf = Tcibs.GIbsuf(
+            gibsuf = TcibsNfe.GIbsuf(
                 pIBSUF=f"{p_ibs_uf:.4f}",
                 vIBSUF=f"{v_ibs_uf:.2f}",
             )
 
             # Build gIBSMun
-            gibsmun = Tcibs.GIbsmun(
+            gibsmun = TcibsNfe.GIbsmun(
                 pIBSMun=f"{p_ibs_mun:.4f}",
                 vIBSMun=f"{v_ibs_mun:.2f}",
             )
 
             # Build gCBS
-            gcbs = Tcibs.GCbs(
+            gcbs = TcibsNfe.GCbs(
                 pCBS=f"{p_cbs:.4f}",
                 vCBS=f"{v_cbs:.2f}",
             )
 
             # Build gIBSCBS (Tcibs)
-            gibscbs = Tcibs(
+            gibscbs = TcibsNfe(
                 vBC=f"{v_bc:.2f}",
                 gIBSUF=gibsuf,
                 gIBSMun=gibsmun,
