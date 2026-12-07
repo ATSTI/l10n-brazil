@@ -647,55 +647,54 @@ class NFe(spec_models.StackedModel):
         "fiscal_line_ids.cbs_base",
         "fiscal_line_ids.ibs_value",
         "fiscal_line_ids.cbs_value",
+        "fiscal_line_ids.tax_classification_id",
+        "fiscal_line_ids.ibs_cst_id",
+        "fiscal_line_ids.ibs_percent",
+        "fiscal_line_ids.ibs_reduction",
+        "fiscal_line_ids.cbs_percent",
+        "fiscal_line_ids.cbs_reduction",
+        "fiscal_line_ids.price_gross",
     )
     def _compute_nfe40_IBSCBSTot_fields(self):
         """Compute IBSCBSTot fields from document lines"""
         for record in self:
-            if not record.fiscal_line_ids:
-                record.nfe40_vBCIBSCBS = 0.0
-                record.nfe40_vIBS = 0.0
-                record.nfe40_vIBSUF = 0.0
-                record.nfe40_vIBSMun = 0.0
-                record.nfe40_vCBS = 0.0
-                record.nfe40_vCredPres = 0.0
-                record.nfe40_vCredPresCondSus = 0.0
-                record.nfe40_vDifIBSUF = 0.0
-                record.nfe40_vDevTribIBSUF = 0.0
-                record.nfe40_vDifIBSMun = 0.0
-                record.nfe40_vDevTribIBSMun = 0.0
-                record.nfe40_vDifCBS = 0.0
-                record.nfe40_vDevTribCBS = 0.0
-                record.nfe40_vCredPresCBS = 0.0
-                record.nfe40_vCredPresCondSusCBS = 0.0
-                continue
+            total_ibs_base = 0.0
+            total_ibs_uf = 0.0
+            total_ibs_mun = 0.0
+            total_cbs_value = 0.0
+            total_vdif_ibs_uf = 0.0
+            total_vdif_cbs = 0.0
 
-            # Calculate totals from lines
-            total_ibs_base = (
-                sum(record.fiscal_line_ids.mapped("ibs_base"))
-                or sum(record.fiscal_line_ids.mapped("cbs_base"))
-                or sum(record.fiscal_line_ids.mapped("price_gross"))
-            )
+            for line in record.fiscal_line_ids:
+                ibscbs_binding = line._build_ibscbs_binding()
+                if not ibscbs_binding or not ibscbs_binding.gIBSCBS:
+                    continue
 
-            total_ibs_value = sum(record.fiscal_line_ids.mapped("ibs_value"))
-            total_cbs_value = sum(record.fiscal_line_ids.mapped("cbs_value"))
+                g = ibscbs_binding.gIBSCBS
+                total_ibs_base += float(g.vBC or 0.0)
+                if g.gIBSUF:
+                    total_ibs_uf += float(g.gIBSUF.vIBSUF or 0.0)
+                    if g.gIBSUF.gDif:
+                        total_vdif_ibs_uf += float(g.gIBSUF.gDif.vDif or 0.0)
+                if g.gIBSMun:
+                    total_ibs_mun += float(g.gIBSMun.vIBSMun or 0.0)
+                if g.gCBS:
+                    total_cbs_value += float(g.gCBS.vCBS or 0.0)
+                    if g.gCBS.gDif:
+                        total_vdif_cbs += float(g.gCBS.gDif.vDif or 0.0)
 
-            # Calculate IBS UF and Municipal (simplified)
-            # In a complete implementation, these should be calculated separately
-            total_ibs_uf = total_ibs_value  # Simplified
-            total_ibs_mun = 0.0  # Simplified
-
-            record.nfe40_vBCIBSCBS = total_ibs_base
-            record.nfe40_vIBS = total_ibs_value
-            record.nfe40_vIBSUF = total_ibs_uf
-            record.nfe40_vIBSMun = total_ibs_mun
-            record.nfe40_vCBS = total_cbs_value
+            record.nfe40_vBCIBSCBS = round(total_ibs_base, 2)
+            record.nfe40_vIBSUF = round(total_ibs_uf, 2)
+            record.nfe40_vIBSMun = round(total_ibs_mun, 2)
+            record.nfe40_vIBS = round(total_ibs_uf + total_ibs_mun, 2)
+            record.nfe40_vCBS = round(total_cbs_value, 2)
             record.nfe40_vCredPres = 0.0
             record.nfe40_vCredPresCondSus = 0.0
-            record.nfe40_vDifIBSUF = 0.0
+            record.nfe40_vDifIBSUF = round(total_vdif_ibs_uf, 2)
             record.nfe40_vDevTribIBSUF = 0.0
             record.nfe40_vDifIBSMun = 0.0
             record.nfe40_vDevTribIBSMun = 0.0
-            record.nfe40_vDifCBS = 0.0
+            record.nfe40_vDifCBS = round(total_vdif_cbs, 2)
             record.nfe40_vDevTribCBS = 0.0
             record.nfe40_vCredPresCBS = 0.0
             record.nfe40_vCredPresCondSusCBS = 0.0
@@ -819,11 +818,25 @@ class NFe(spec_models.StackedModel):
             )
 
         if xsd_field == "nfe40_IBSCBSTot":
+            class_fiscal = self.fiscal_line_ids.mapped("tax_classification_id")
+            if not class_fiscal:
+                return super()._export_field(xsd_field, class_obj, member_spec, export_value)
             total_ibs = sum(self.fiscal_line_ids.mapped("ibs_value"))
             total_cbs = sum(self.fiscal_line_ids.mapped("cbs_value"))
-
+            groupIbsCbs = True
             if not total_ibs and not total_cbs:
-                return False
+                for record in self:
+                    if not record.fiscal_line_ids:
+                        return False
+                    else:
+                        classtrib = False
+                        for line in record.fiscal_line_ids:
+                            if line.tax_classification_id:
+                                classtrib = True
+                                if line.tax_classification_id.rate_type == "3":
+                                    groupIbsCbs = False
+                        if not classtrib:
+                            return False
 
             # Build gIBSUF
             gibsuf = TibscbsmonoTot.GIbs.GIbsuf(
@@ -858,11 +871,16 @@ class NFe(spec_models.StackedModel):
             )
 
             # Build IBSCBSTot
-            ibscbs_tot = TibscbsmonoTot(
-                vBCIBSCBS=f"{self.nfe40_vBCIBSCBS:.2f}",
-                gIBS=gibs,
-                gCBS=gcbs,
-            )
+            if groupIbsCbs:
+                ibscbs_tot = TibscbsmonoTot(
+                    vBCIBSCBS=f"{self.nfe40_vBCIBSCBS:.2f}",
+                    gIBS=gibs,
+                    gCBS=gcbs,
+                )
+            else:
+                ibscbs_tot = TibscbsmonoTot(
+                    vBCIBSCBS=f"{0.0:.2f}",
+                )
 
             return ibscbs_tot
 

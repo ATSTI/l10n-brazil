@@ -5,7 +5,7 @@
 import sys
 from enum import Enum
 
-from nfelib.nfe.bindings.v4_0.dfe_tipos_basicos_v1_00 import TcibsNfe, TtribNfe
+from nfelib.nfe.bindings.v4_0.dfe_tipos_basicos_v1_00 import TcibsNfe, TtribNfe, Tred, Tdif
 
 from odoo import api, fields
 
@@ -211,165 +211,125 @@ class NFeLine(spec_models.StackedModel):
     # Framework Spec model's methods
     ################################
 
+    def _build_ibscbs_component(self, v_bc, p_nom, p_red, cst, p_dif=0.0, force_red=False):
+        """Calcula valor devido, Tred e Tdif para um componente (IBSUF, IBSMun ou CBS)."""
+        p_nom = p_nom or 0.0
+        p_red = p_red or 0.0
+        p_efet = p_nom * (1 - p_red / 100.0) if p_red else p_nom
+        v_bruto = round(v_bc * (p_efet / 100.0), 2)
+
+        g_red = (
+            Tred(
+                pRedAliq=f"{p_red:.4f}",
+                pAliqEfet=f"{p_efet:.4f}",
+            )
+            if (p_red > 0 or force_red)
+            else None
+        )
+
+        if cst in ("510", "515") and p_dif > 0:
+            v_dif = round(v_bruto * (p_dif / 100.0), 2)
+            g_dif = Tdif(
+                pDif=f"{p_dif:.4f}",
+                vDif=f"{v_dif:.2f}",
+            )
+            v_devido = round(v_bruto - v_dif, 2)
+        elif cst in ("510", "515"):
+            g_dif = Tdif(pDif="0.0000", vDif="0.00")
+            v_devido = v_bruto
+        else:
+            g_dif = None
+            v_devido = v_bruto
+
+        return v_devido, g_dif, g_red
+
+    def _build_ibscbs_binding(self):
+        """Monta o TtribNfe com IBS/CBS/gDif/gRed. Retorna None se invalido."""
+        if not self.tax_classification_id:
+            return None
+
+        c_class_trib = (self.tax_classification_id.code or "").strip()
+        if len(c_class_trib) != 6 or not c_class_trib.isdigit():
+            return None
+
+        cst = (
+            (self.ibs_cst_id and self.ibs_cst_id.code)
+            or (self.cbs_cst_id and self.cbs_cst_id.code)
+            or "000"
+        )
+
+        if self.tax_classification_id.rate_type == "3":
+            return TtribNfe(CST=cst, cClassTrib=c_class_trib)
+
+        v_bc = self.ibs_base or self.cbs_base or self.price_gross or 0.0
+        p_dif_default = 100.0 if cst in ("510", "515") else 0.0
+
+        # 1. IBS UF
+        p_ibs_uf_nom = self.ibs_percent or 0.0
+        p_ibs_uf_red = self.ibs_reduction or 0.0
+        p_ibs_uf_dif = getattr(self, "ibs_deferral_percent", 0.0) or p_dif_default
+        v_ibs_uf_devido, g_dif_uf, g_red_uf = self._build_ibscbs_component(
+            v_bc, p_ibs_uf_nom, p_ibs_uf_red, cst, p_dif=p_ibs_uf_dif
+        )
+        gibsuf = TcibsNfe.GIbsuf(
+            pIBSUF=f"{p_ibs_uf_nom:.4f}",
+            gDif=g_dif_uf,
+            gRed=g_red_uf,
+            vIBSUF=f"{v_ibs_uf_devido:.2f}",
+        )
+
+        # 2. IBS Municipal
+        p_ibs_mun_nom = getattr(self, "ibs_mun_percent", 0.0) or 0.0
+        p_ibs_mun_red = (
+            getattr(self, "ibs_mun_reduction", 0.0)
+            or self.ibs_reduction
+            or (60.0 if c_class_trib == "515001" else 0.0)
+        )
+        force_red_mun = c_class_trib in {"515001"}
+        v_ibs_mun_devido, g_dif_mun, g_red_mun = self._build_ibscbs_component(
+            v_bc, p_ibs_mun_nom, p_ibs_mun_red, cst, p_dif=0.0, force_red=force_red_mun
+        )
+        gibsmun = TcibsNfe.GIbsmun(
+            pIBSMun=f"{p_ibs_mun_nom:.4f}",
+            gDif=g_dif_mun,
+            gRed=g_red_mun,
+            vIBSMun=f"{v_ibs_mun_devido:.2f}",
+        )
+
+        # 3. CBS
+        p_cbs_nom = self.cbs_percent or 0.0
+        p_cbs_red = self.cbs_reduction or 0.0
+        p_cbs_dif = getattr(self, "cbs_deferral_percent", 0.0) or p_dif_default
+        v_cbs_devido, g_dif_cbs, g_red_cbs = self._build_ibscbs_component(
+            v_bc, p_cbs_nom, p_cbs_red, cst, p_dif=p_cbs_dif
+        )
+        gcbs = TcibsNfe.GCbs(
+            pCBS=f"{p_cbs_nom:.4f}",
+            gDif=g_dif_cbs,
+            gRed=g_red_cbs,
+            vCBS=f"{v_cbs_devido:.2f}",
+        )
+
+        v_ibs_total = round(v_ibs_uf_devido + v_ibs_mun_devido, 2)
+        gibscbs = TcibsNfe(
+            vBC=f"{v_bc:.2f}",
+            gIBSUF=gibsuf,
+            gIBSMun=gibsmun,
+            vIBS=f"{v_ibs_total:.2f}",
+            gCBS=gcbs,
+        )
+        return TtribNfe(CST=cst, cClassTrib=c_class_trib, gIBSCBS=gibscbs)
+
     def _export_field(self, xsd_field, class_obj, member_spec, export_value=None):
         """Override to handle IBSCBS field export"""
         if xsd_field == "nfe40_IBSCBS":
-            if not self.ibs_value and not self.cbs_value:
-                return False
-
-            # Get tax classification code
-            c_class_trib = "000001"
-            if self.tax_classification_id and self.tax_classification_id.code:
-                c_class_trib = self.tax_classification_id.code.zfill(6)
-
-            # Get CST code - use IBS CST if available, otherwise CBS CST
-            cst = "000"
-            if self.ibs_cst_id and self.ibs_cst_id.code:
-                cst = self.ibs_cst_id.code
-            elif self.cbs_cst_id and self.cbs_cst_id.code:
-                cst = self.cbs_cst_id.code
-
-            # Base calculation - use IBS base or CBS base, whichever is available
-            v_bc = self.ibs_base or self.cbs_base or self.price_gross
-
-            # IBS UF values - when there's only one IBS, populate IBSUF directly
-            # Use IBS percent directly for pIBSUF
-            p_ibs_uf = self.ibs_percent or 0.0
-            # Use IBS value directly for vIBSUF, or calculate from base and percent
-            if self.ibs_value:
-                v_ibs_uf = self.ibs_value
-            elif p_ibs_uf > 0 and v_bc > 0:
-                v_ibs_uf = v_bc * p_ibs_uf / 100
-            else:
-                v_ibs_uf = 0.0
-
-            # IBS Municipal values - not available yet, set to 0
-            p_ibs_mun = 0.0
-            v_ibs_mun = 0.0
-
-            # Total IBS - use IBS value directly or sum of UF + Municipal
-            v_ibs = self.ibs_value or (v_ibs_uf + v_ibs_mun)
-
-            # CBS values
-            p_cbs = self.cbs_percent or 0.0
-            v_cbs = self.cbs_value or (v_bc * p_cbs / 100) if p_cbs else 0.0
-
-            # Build gIBSUF
-            gibsuf = TcibsNfe.GIbsuf(
-                pIBSUF=f"{p_ibs_uf:.4f}",
-                vIBSUF=f"{v_ibs_uf:.2f}",
-            )
-
-            # Build gIBSMun
-            gibsmun = TcibsNfe.GIbsmun(
-                pIBSMun=f"{p_ibs_mun:.4f}",
-                vIBSMun=f"{v_ibs_mun:.2f}",
-            )
-
-            # Build gCBS
-            gcbs = TcibsNfe.GCbs(
-                pCBS=f"{p_cbs:.4f}",
-                vCBS=f"{v_cbs:.2f}",
-            )
-
-            # Build gIBSCBS (Tcibs)
-            gibscbs = TcibsNfe(
-                vBC=f"{v_bc:.2f}",
-                gIBSUF=gibsuf,
-                gIBSMun=gibsmun,
-                vIBS=f"{v_ibs:.2f}",
-                gCBS=gcbs,
-            )
-
-            # Build TtribNfe
-            ibscbs_obj = TtribNfe(
-                CST=cst,
-                cClassTrib=c_class_trib,
-                gIBSCBS=gibscbs,
-            )
-
-            return ibscbs_obj
-
+            return self._build_ibscbs_binding()
         return super()._export_field(xsd_field, class_obj, member_spec, export_value)
 
     def _export_many2one(self, field_name, xsd_required, class_obj=None):
         """Override to handle IBSCBS Many2one field export"""
         if field_name == "nfe40_IBSCBS":
-            if not self.ibs_value and not self.cbs_value:
-                return False
-
-            # Get tax classification code
-            c_class_trib = "000001"
-            if self.tax_classification_id and self.tax_classification_id.code:
-                c_class_trib = self.tax_classification_id.code.zfill(6)
-
-            # Get CST code - use IBS CST if available, otherwise CBS CST
-            cst = "000"
-            if self.ibs_cst_id and self.ibs_cst_id.code:
-                cst = self.ibs_cst_id.code
-            elif self.cbs_cst_id and self.cbs_cst_id.code:
-                cst = self.cbs_cst_id.code
-
-            # Base calculation - use IBS base or CBS base, whichever is available
-            v_bc = self.ibs_base or self.cbs_base or self.price_gross
-
-            # IBS UF values - when there's only one IBS, populate IBSUF directly
-            # Use IBS percent directly for pIBSUF
-            p_ibs_uf = self.ibs_percent or 0.0
-            # Use IBS value directly for vIBSUF, or calculate from base and percent
-            if self.ibs_value:
-                v_ibs_uf = self.ibs_value
-            elif p_ibs_uf > 0 and v_bc > 0:
-                v_ibs_uf = v_bc * p_ibs_uf / 100
-            else:
-                v_ibs_uf = 0.0
-
-            # IBS Municipal values - not available yet, set to 0
-            p_ibs_mun = 0.0
-            v_ibs_mun = 0.0
-
-            # Total IBS - use IBS value directly or sum of UF + Municipal
-            v_ibs = self.ibs_value or (v_ibs_uf + v_ibs_mun)
-
-            # CBS values
-            p_cbs = self.cbs_percent or 0.0
-            v_cbs = self.cbs_value or (v_bc * p_cbs / 100) if p_cbs else 0.0
-
-            # Build gIBSUF
-            gibsuf = TcibsNfe.GIbsuf(
-                pIBSUF=f"{p_ibs_uf:.4f}",
-                vIBSUF=f"{v_ibs_uf:.2f}",
-            )
-
-            # Build gIBSMun
-            gibsmun = TcibsNfe.GIbsmun(
-                pIBSMun=f"{p_ibs_mun:.4f}",
-                vIBSMun=f"{v_ibs_mun:.2f}",
-            )
-
-            # Build gCBS
-            gcbs = TcibsNfe.GCbs(
-                pCBS=f"{p_cbs:.4f}",
-                vCBS=f"{v_cbs:.2f}",
-            )
-
-            # Build gIBSCBS (Tcibs)
-            gibscbs = TcibsNfe(
-                vBC=f"{v_bc:.2f}",
-                gIBSUF=gibsuf,
-                gIBSMun=gibsmun,
-                vIBS=f"{v_ibs:.2f}",
-                gCBS=gcbs,
-            )
-
-            # Build TtribNfe
-            ibscbs_obj = TtribNfe(
-                CST=cst,
-                cClassTrib=c_class_trib,
-                gIBSCBS=gibscbs,
-            )
-
-            return ibscbs_obj
+            return self._build_ibscbs_binding()
 
         return super()._export_many2one(field_name, xsd_required, class_obj)
 
@@ -514,83 +474,11 @@ class NFeLine(spec_models.StackedModel):
         if self.document_id.document_type == "65":
             xsd_fields.remove("nfe40_IPI")
 
-        # Export IBSCBS if there are values
-        if self.ibs_tax_id or self.cbs_tax_id:
-            # Get tax classification code
-            c_class_trib = "000001"
-            if self.tax_classification_id and self.tax_classification_id.code:
-                c_class_trib = self.tax_classification_id.code.zfill(6)
-
-            # Get CST code - use IBS CST if available, otherwise CBS CST
-            cst = "000"
-            if self.ibs_cst_id and self.ibs_cst_id.code:
-                cst = self.ibs_cst_id.code
-            elif self.cbs_cst_id and self.cbs_cst_id.code:
-                cst = self.cbs_cst_id.code
-
-            # Base calculation - use IBS base or CBS base, whichever is available
-            v_bc = self.ibs_base or self.cbs_base or self.price_gross
-
-            # IBS UF values - when there's only one IBS, populate IBSUF directly
-            # Use IBS percent directly for pIBSUF
-            p_ibs_uf = self.ibs_percent or 0.0
-            # Use IBS value directly for vIBSUF, or calculate from base and percent
-            if self.ibs_value:
-                v_ibs_uf = self.ibs_value
-            elif p_ibs_uf > 0 and v_bc > 0:
-                v_ibs_uf = v_bc * p_ibs_uf / 100
-            else:
-                v_ibs_uf = 0.0
-
-            # IBS Municipal values - not available yet, set to 0
-            p_ibs_mun = 0.0
-            v_ibs_mun = 0.0
-
-            # Total IBS - use IBS value directly or sum of UF + Municipal
-            v_ibs = self.ibs_value or (v_ibs_uf + v_ibs_mun)
-
-            # CBS values
-            p_cbs = self.cbs_percent or 0.0
-            v_cbs = self.cbs_value or (v_bc * p_cbs / 100) if p_cbs else 0.0
-
-            # Build gIBSUF
-            gibsuf = TcibsNfe.GIbsuf(
-                pIBSUF=f"{p_ibs_uf:.4f}",
-                vIBSUF=f"{v_ibs_uf:.2f}",
-            )
-
-            # Build gIBSMun
-            gibsmun = TcibsNfe.GIbsmun(
-                pIBSMun=f"{p_ibs_mun:.4f}",
-                vIBSMun=f"{v_ibs_mun:.2f}",
-            )
-
-            # Build gCBS
-            gcbs = TcibsNfe.GCbs(
-                pCBS=f"{p_cbs:.4f}",
-                vCBS=f"{v_cbs:.2f}",
-            )
-
-            # Build gIBSCBS (Tcibs)
-            gibscbs = TcibsNfe(
-                vBC=f"{v_bc:.2f}",
-                gIBSUF=gibsuf,
-                gIBSMun=gibsmun,
-                vIBS=f"{v_ibs:.2f}",
-                gCBS=gcbs,
-            )
-
-            # Build TtribNfe and add to export_dict
-            ibscbs_obj = TtribNfe(
-                CST=cst,
-                cClassTrib=c_class_trib,
-                gIBSCBS=gibscbs,
-            )
-            export_dict["IBSCBS"] = ibscbs_obj
-        else:
-            # Remove IBSCBS from xsd_fields if no values
-            if "nfe40_IBSCBS" in xsd_fields:
-                xsd_fields.remove("nfe40_IBSCBS")
+        ibscbs = self._build_ibscbs_binding()
+        if ibscbs is not None:
+            export_dict["IBSCBS"] = ibscbs
+        elif "nfe40_IBSCBS" in xsd_fields:
+            xsd_fields.remove("nfe40_IBSCBS")
 
     ##################################################
     # NF-e tag: ICMS
