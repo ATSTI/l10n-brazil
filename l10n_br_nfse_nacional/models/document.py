@@ -177,7 +177,8 @@ class L10nBrFiscalDocument(spec_models.StackedModel):
     # Leiaute 1.04.01 (NT 009) moved finNFSe from the IBSCBS group to infDPS,
     # where it is mandatory. The schema only allows "0" (regular NFS-e): a
     # substitution is declared by its own subst group.
-    nfse10_finNFSe = fields.Selection(default="0")
+    # nfse10_finNFSe = fields.Selection(default="0")
+    nfse10_finNFSe = fields.Selection(default=False)
     nfse10_cLocEmi = fields.Char(related="company_id.partner_id.city_id.ibge_code")
 
     nfse10_prest = fields.Many2one("res.company", related="company_id")
@@ -607,6 +608,9 @@ class L10nBrFiscalDocument(spec_models.StackedModel):
             # group from DPS version 1.01 on (E0854), so the version
             # follows the group instead of being a constant. A document
             # without RTC data keeps the legacy 1.00 shape.
+            inf_dps.finNFSe = None
+            if inf_dps.serv and inf_dps.serv.cServ:
+                inf_dps.serv.cServ.cNBS = None
             versao = "1.01" if record._nfse_export_ibscbs() else "1.00"
             nfse = Dps(infDPS=inf_dps, versao=versao, signature=None)
             edocs.append(nfse)
