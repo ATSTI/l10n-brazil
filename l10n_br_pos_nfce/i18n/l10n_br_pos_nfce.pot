@@ -43,6 +43,13 @@ msgstr ""
 
 #. module: l10n_br_pos_nfce
 #. odoo-javascript
+#: code:addons/l10n_br_pos_nfce/static/src/js/Screens/PaymentScreen/PaymentScreen.esm.js:0
+#, python-format
+msgid "Cliente não identificado"
+msgstr ""
+
+#. module: l10n_br_pos_nfce
+#. odoo-javascript
 #: code:addons/l10n_br_pos_nfce/static/src/xml/Screens/ReceiptScreen/NfceFiscalInfoReceipt.xml:0
 #, python-format
 msgid "Consulte pela chave de acesso em:"
@@ -136,11 +143,6 @@ msgid "IE:"
 msgstr ""
 
 #. module: l10n_br_pos_nfce
-#: model:ir.model,name:l10n_br_pos_nfce.model_l10n_br_fiscal_document
-msgid "Informações de exportação"
-msgstr ""
-
-#. module: l10n_br_pos_nfce
 #: model:ir.model.fields,field_description:l10n_br_pos_nfce.field_pos_order__is_contingency
 msgid "Is Contingency?"
 msgstr ""
@@ -228,9 +230,21 @@ msgstr ""
 
 #. module: l10n_br_pos_nfce
 #. odoo-javascript
+#: code:addons/l10n_br_pos_nfce/static/src/js/Screens/PaymentScreen/PaymentScreen.esm.js:0
+#, python-format
+msgid "Selecione um cliente identificado para emitir a NF-e."
+msgstr ""
+
+#. module: l10n_br_pos_nfce
+#. odoo-javascript
 #: code:addons/l10n_br_pos_nfce/static/src/xml/Screens/ReceiptScreen/NfceFooterReceipt.xml:0
 #, python-format
 msgid "Serie:"
+msgstr ""
+
+#. module: l10n_br_pos_nfce
+#: model:ir.model,name:l10n_br_pos_nfce.model_l10n_br_fiscal_document
+msgid "TCTribTotalPercent"
 msgstr ""
 
 #. module: l10n_br_pos_nfce

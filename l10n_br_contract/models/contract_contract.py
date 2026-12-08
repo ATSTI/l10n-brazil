@@ -95,6 +95,10 @@ class ContractContract(models.Model):
         self.ensure_one()
         invoice_vals = super()._prepare_invoice(date_invoice, journal)
         invoice_vals.update(self._prepare_br_fiscal_dict())
+        if self.manual_customer_additional_data:
+            invoice_vals[
+                "manual_customer_additional_data"
+            ] = self.manual_customer_additional_data
         return invoice_vals
 
     def _recurring_create_invoice(self, date_ref=False):
@@ -140,7 +144,12 @@ class ContractContract(models.Model):
                 contract_line_id = self.env["contract.line"].browse(
                     line_vals.get("contract_line_id")
                 )
-                if contract_line_id and not contract_line_id.create_invoice_visibility:
+                # section and note lines only: the next date was already moved
+                if (
+                    contract_line_id
+                    and contract_line_id.display_type
+                    and not contract_line_id.create_invoice_visibility
+                ):
                     continue
 
                 operation_line_id = self.env["l10n_br_fiscal.operation.line"].browse(
