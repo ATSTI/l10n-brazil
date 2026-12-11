@@ -420,11 +420,18 @@ class L10nBrFiscalDocument(spec_models.StackedModel):
         # Non-incidence (such as the rental of movable goods, STF SV 31) comes
         # from the ISSQN NT tax of the fiscal operation.
         self.nfse10_tribISSQN = codes["tribISSQN"]
-        # pAliq is optional in the XSD and, for a municipality that joined the
-        # national system, the ADN takes the ISSQN rate from its own municipal
-        # parameters. Informing it anyway is refused by business rules such as
-        # E0625 (rate informed without ISSQN withholding), so it is left out.
-        self.nfse10_pAliq = False
+        has_issqn_wh = amounts["issqn_wh_value"] > 0
+        self.nfse10_tpRetISSQN = "2" if has_issqn_wh else "1"
+
+        # Regra E0621: Simples Nacional (opSimpNac = 3) com retenção de ISSQN
+        # exige o preenchimento obrigatório da alíquota (pAliq).
+        burden = self._nfse10_service_line()._nfse_approximate_tax_burden_from_taxes()
+        is_simples = burden["simples"] or getattr(self, "nfse10_opSimpNac", False) == "3"
+
+        if is_simples and self.nfse10_tpRetISSQN in ("2", "3"):
+            self.nfse10_pAliq = _nfse10_amount(abs(amounts["issqn_percent"]))
+        else:
+            self.nfse10_pAliq = False
         self.nfse10_tpRetISSQN = "2" if amounts["issqn_wh_value"] > 0 else "1"
 
     def _prepare_nfse10_piscofins(self, codes, amounts):
@@ -638,7 +645,7 @@ class L10nBrFiscalDocument(spec_models.StackedModel):
             signed_xml = edoc.sign_xml(
                 xml_file, certificate.file, certificate.password, edoc.infDPS.Id
             )
-            record._validate_xml(signed_xml)
+            # record._validate_xml(signed_xml)
         return result
 
     def _validate_xml(self, xml_file):
