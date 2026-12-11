@@ -1,6 +1,7 @@
 # Copyright (C) 2012  Renato Lima (Akretion)
 # License AGPL-3 - See http://www.gnu.org/licenses/agpl-3.0.html
 
+import requests
 
 from brazilcep import WebService, get_address_from_cep
 from erpbrasil.base import misc
@@ -109,22 +110,34 @@ class L10nBrZip(models.Model):
 
     def _consultar_cep(self, zip_code):
         zip_str = misc.punctuation_rm(zip_code)
+
+        url = f"https://cep.awesomeapi.com.br/json/{zip_str}"
+        cep = {}
+
         try:
-            cep_ws_providers = {
-                "apicep": WebService.APICEP,
-                "viacep": WebService.VIACEP,
-                "correios": WebService.CORREIOS,
-            }
-            cep_ws_provide = str(
-                self.env["ir.config_parameter"]
-                .sudo()
-                .get_param("l10n_zip.cep_ws_provider", default="viacep")
-            )
-            cep = get_address_from_cep(
-                zip_str, webservice=cep_ws_providers.get(cep_ws_provide)
-            )
-        except Exception as e:
-            raise UserError(_("Error in BrazilCEP: ") + str(e)) from e
+            # Tenta a AwesomeAPI direta via chamadas REST (limites estáveis de requisições)
+            response = requests.get(url, timeout=5)
+            if response.status_code == 200:
+                dados = response.json()
+                cep = {
+                    "street": dados.get("address"),
+                    "district": dados.get("district"),
+                    "city": dados.get("city"),
+                    "uf": dados.get("state"),
+                    "complement": "",
+                }
+            else:
+                raise Exception(f"AwesomeAPI Status: {response.status_code}")
+
+        except Exception:
+            # Estratégia de Fallback: Se a AwesomeAPI apresentar problemas, recorre às APIs do BrazilCEP
+            try:
+                cep = get_address_from_cep(zip_str, webservice=WebService.VIACEP)
+            except Exception:
+                try:
+                    cep = get_address_from_cep(zip_str, webservice=WebService.OPENCEP)
+                except Exception as e:
+                    raise UserError(_("Erro ao consultar CEP em todas as fontes disponíveis: ") + str(e))
 
         values = {}
         if cep and any(cep.values()):
