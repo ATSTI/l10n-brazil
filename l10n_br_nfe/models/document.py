@@ -1473,44 +1473,58 @@ class NFe(spec_models.StackedModel):
 
     def _nfe_send_for_authorization(self):
         """
-        Serialize and send a NFe for authorizaion
+        Serialize and send a NFe for authorization
         """
         serialized_nfe = self.serialize()[0]
         nfe_manager = self._edoc_processor()
         authorization_response = None
-        for service_response in nfe_manager.processar_documento(serialized_nfe):
-            if service_response.webservice not in [
-                "nfeAutorizacaoLote",
-                "nfeRetAutorizacaoLote",
-            ]:
-                continue
-            if service_response.webservice == "nfeAutorizacaoLote":
-                if (
-                    service_response.resposta.cStat in SERVICO_PARALIZADO
-                    and self.document_type == MODELO_FISCAL_NFCE
-                ):
-                    # Offline contingency is only allowed for NFC-e (65)
-                    self._update_nfce_for_offline_contingency()
-                    return
-                if service_response.resposta.infRec:
-                    # Only ASYNC: The receipt is only applicable for asynchronous
-                    # transmission.
-                    self._nfe_process_send_asynchronous(service_response)
-                    # Commit to secure receipt info for future queries.
-                    in_testing = getattr(threading.current_thread(), "testing", False)
-                    if not in_testing:
-                        self.env.cr.commit()  # pylint: disable=invalid-commit
 
-                    # Check if 'nfe_separate_async_process' is set in the company
-                    # settings. If True, skip the receipt consultation in this
-                    # transaction. The user will need to manually trigger the
-                    # consultation later to obtain the usage protocol.
-                    skip_consult_receipt = self.env.company.nfe_separate_async_process
-                    if skip_consult_receipt:
-                        break
-                    else:
-                        continue
-            authorization_response = service_response
+        try:
+            for service_response in nfe_manager.processar_documento(serialized_nfe):
+                if service_response.webservice not in [
+                    "nfeAutorizacaoLote",
+                    "nfeRetAutorizacaoLote",
+                ]:
+                    continue
+                if service_response.webservice == "nfeAutorizacaoLote":
+                    if (
+                        service_response.resposta.cStat in SERVICO_PARALIZADO
+                        and self.document_type == MODELO_FISCAL_NFCE
+                    ):
+                        # Offline contingency is only allowed for NFC-e (65)
+                        self._update_nfce_for_offline_contingency()
+                        return
+                    if service_response.resposta.infRec:
+                        # Only ASYNC: The receipt is only applicable for asynchronous
+                        # transmission.
+                        self._nfe_process_send_asynchronous(service_response)
+                        # Commit to secure receipt info for future queries.
+                        in_testing = getattr(threading.current_thread(), "testing", False)
+                        if not in_testing:
+                            self.env.cr.commit()  # pylint: disable=invalid-commit
+
+                        # Check if 'nfe_separate_async_process' is set in the company
+                        # settings. If True, skip the receipt consultation in this
+                        # transaction. The user will need to manually trigger the
+                        # consultation later to obtain the usage protocol.
+                        skip_consult_receipt = self.env.company.nfe_separate_async_process
+                        if skip_consult_receipt:
+                            break
+                        else:
+                            continue
+                authorization_response = service_response
+        except ValidationError:
+            raise
+        except Exception as e:
+            _logger.exception("Erro ao processar NFe %s", self.display_name)
+            raise ValidationError(
+                "Erro ao enviar a NFe para autorização:\n" \
+                "Certifique-se de não ser um problema na SEFAZ ou na sua Internet!!\n\n"
+                "Consulte esse endereço para verificar na SEFAZ:"
+                "https://downdetector.com.br/en/status/sefaz\n\n%s: %s"
+                % (type(e).__name__, e)
+            ) from e
+
         if authorization_response:
             self._nfe_process_authorization(authorization_response)
 
