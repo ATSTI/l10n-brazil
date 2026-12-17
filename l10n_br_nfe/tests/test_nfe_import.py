@@ -5,11 +5,11 @@ import pkg_resources
 from nfelib.nfe.bindings.v4_0.leiaute_nfe_v4_00 import TnfeProc
 
 from odoo.models import NewId
-from odoo.tests import SavepointCase
+from odoo.tests import SavepointCase, tagged
 
 _logger = logging.getLogger(__name__)
 
-
+@tagged("post_install", "-at_install")
 class NFeImportTest(SavepointCase):
     def test_import_in_nfe_dry_run(self):
         res_items = (

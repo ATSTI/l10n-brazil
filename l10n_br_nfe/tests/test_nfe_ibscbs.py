@@ -1,6 +1,8 @@
 # Copyright 2025
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
 
+from decimal import Decimal
+
 from odoo.tests import SavepointCase, tagged
 
 
@@ -574,3 +576,114 @@ class TestNFeIBSCBS(SavepointCase):
         # IBS Municipal should be zero
         self.assertEqual(result.gIBSCBS.gIBSMun.vIBSMun, "0.00")
         self.assertEqual(result.gIBSCBS.gIBSMun.pIBSMun, "0.0000")
+
+
+@tagged("post_install", "-at_install")
+class TestNFeVNF(SavepointCase):
+    """Test that vNF leaves the IBS and the CBS out (NT 2025.002)"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True))
+
+        cls.company = cls.env.ref("l10n_br_base.empresa_lucro_presumido")
+        cls.partner = cls.env.ref("l10n_br_base.res_partner_cliente1_sp")
+        cls.product = cls.env.ref("product.product_product_6")
+        cls.fiscal_operation = cls.env.ref("l10n_br_fiscal.fo_venda")
+        cls.operation_line = cls.env.ref("l10n_br_fiscal.fo_venda_venda")
+        cls.tax_classification = cls.env.ref("l10n_br_fiscal.tax_classification_000001")
+        cls.ibs_tax = cls.tax_classification.tax_ibs_id
+        cls.cbs_tax = cls.tax_classification.tax_cbs_id
+
+        # The line takes the classification of the operation line or,
+        # when it is empty, of the company
+        cls.company.tax_classification_id = cls.tax_classification
+        cls.operation_line.tax_classification_id = False
+        # Every test starts with both taxes included in the price
+        (cls.ibs_tax | cls.cbs_tax).mapped("tax_group_id").write({"tax_include": True})
+
+        cls.document = cls.env["l10n_br_fiscal.document"].create(
+            {
+                "company_id": cls.company.id,
+                "partner_id": cls.partner.id,
+                "fiscal_operation_type": "out",
+                "fiscal_operation_id": cls.fiscal_operation.id,
+                "document_type_id": cls.env.ref("l10n_br_fiscal.document_55").id,
+            }
+        )
+
+    def _create_line_with_computed_taxes(self):
+        """Create a line whose IBS and CBS come from the fiscal engine.
+        In 14.0 create() computes no taxes, the onchanges do."""
+        line = self.env["l10n_br_fiscal.document.line"].create(
+            {
+                "document_id": self.document.id,
+                "product_id": self.product.id,
+                "fiscal_operation_id": self.fiscal_operation.id,
+                "quantity": 1.0,
+            }
+        )
+        line._onchange_product_id_fiscal()
+        line.fiscal_operation_line_id = self.operation_line
+        line._onchange_fiscal_operation_line_id()
+
+        self.assertEqual(line.tax_classification_id, self.tax_classification)
+        self.assertGreater(line.ibs_value, 0.0)
+        self.assertGreater(line.cbs_value, 0.0)
+        return line
+
+    def _charge_on_top_of_price(self, taxes):
+        taxes.mapped("tax_group_id").write({"tax_include": False})
+
+    def _export_vnf(self):
+        total = self.document._build_binding(
+            spec_schema="nfe", spec_version="40", class_name="nfe.40.total"
+        )
+        return Decimal(total.ICMSTot.vNF)
+
+    def _to_decimal(self, value):
+        return Decimal(f"{value:.2f}")
+
+    def test_vnf_without_ibs_and_cbs(self):
+        """Test vNF leaves out both taxes charged on top of the price"""
+        self._charge_on_top_of_price(self.ibs_tax | self.cbs_tax)
+        line = self._create_line_with_computed_taxes()
+
+        self.assertEqual(
+            self._export_vnf(),
+            self._to_decimal(self.document.amount_total)
+            - self._to_decimal(line.ibs_value + line.cbs_value),
+        )
+
+    def test_vnf_keeps_the_tax_included_in_price(self):
+        """Test only the tax charged on top of the price leaves vNF"""
+        self._charge_on_top_of_price(self.cbs_tax)
+        line = self._create_line_with_computed_taxes()
+
+        self.assertEqual(
+            self._export_vnf(),
+            self._to_decimal(self.document.amount_total)
+            - self._to_decimal(line.cbs_value),
+        )
+
+    def test_vnf_equals_vnftot_with_taxes_included_in_price(self):
+        """Test vNF is the whole total while both taxes are in the price"""
+        self._create_line_with_computed_taxes()
+
+        self.assertEqual(
+            self._export_vnf(), self._to_decimal(self.document.amount_total)
+        )
+
+    def test_vnf_of_a_document_computed_with_taxes_included_in_price(self):
+        """Test vNF does not change when the tax groups start charging the
+        IBS and the CBS on top of the price after the document was computed"""
+        self._create_line_with_computed_taxes()
+        vnf = self._export_vnf()
+
+        self._charge_on_top_of_price(self.ibs_tax | self.cbs_tax)
+        self.document.flush()
+        self.document.invalidate_cache()
+
+        self.assertEqual(self._export_vnf(), vnf)
+        self.assertEqual(vnf, self._to_decimal(self.document.amount_total))

@@ -4,13 +4,13 @@ import re
 from unittest.mock import MagicMock, patch
 
 from odoo.exceptions import UserError
-from odoo.tests import SavepointCase
+from odoo.tests import SavepointCase, tagged
 
 from odoo.addons import l10n_br_nfe
 
 from ..wizards.import_document import NfeImport
 
-
+@tagged("post_install", "-at_install")
 class NFeImportWizardTest(SavepointCase):
     def setUp(self):
         super().setUp()
