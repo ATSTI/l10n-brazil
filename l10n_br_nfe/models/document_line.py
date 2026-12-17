@@ -1213,11 +1213,16 @@ class NFeLine(spec_models.StackedModel):
         if key in ["nfe40_CST", "nfe40_modBC", "nfe40_CSOSN"]:
             return  # (dealt with in _build_many2one)
 
-        if key.startswith("nfe40_ICMS") and key not in [
-            "nfe40_ICMS",
-            "nfe40_ICMSTot",
-            "nfe40_ICMSUFDest",
-        ]:
+        if (
+            value is not None
+            and key.startswith("nfe40_ICMS")
+            and key
+            not in [
+                "nfe40_ICMS",
+                "nfe40_ICMSTot",
+                "nfe40_ICMSUFDest",
+            ]
+        ):
             vals["nfe40_choice_icms"] = key
 
         if key == "nfe40_vUnCom":

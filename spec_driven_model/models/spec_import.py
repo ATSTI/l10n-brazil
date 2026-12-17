@@ -82,10 +82,8 @@ class SpecMixinImport(models.AbstractModel):
         # typing.Union[nfelib.nfe.bindings.v4_0.leiaute_nfe_v4_00.TinfRespTec, NoneType]
         # or typing.Union[ForwardRef('Tnfe.InfNfe.Det.Imposto'), NoneType]
         # that's why we test if the 1st Union type is a dataclass or a ForwardRef
-        if attr[1].type == str or (
-            not isinstance(attr[1].type.__args__[0], ForwardRef)
-            and not dataclasses.is_dataclass(attr[1].type.__args__[0])
-        ):
+        sample = value[0] if isinstance(value, list) else value
+        if not dataclasses.is_dataclass(sample):
             # SimpleType
             if isinstance(value, Enum):
                 value = value.value
@@ -100,12 +98,9 @@ class SpecMixinImport(models.AbstractModel):
             self._build_string_not_simple_type(key, vals, value, node)
 
         else:
-            if str(attr[1].type).startswith("typing.List") or "ForwardRef" in str(
-                attr[1].type
-            ):  # o2m
-                binding_type = attr[1].type.__args__[0].__forward_arg__
-            else:
-                binding_type = attr[1].type.__args__[0].__name__
+            # __qualname__ cobre classes de topo (TinfRespTec)
+            # e aninhadas (Tnfe.InfNfe.Det.Imposto), substituindo __forward_arg__ e __name__
+            binding_type = type(sample).__qualname__
 
             # ComplexType
             if fields.get(key) and fields[key].related:
@@ -126,7 +121,7 @@ class SpecMixinImport(models.AbstractModel):
             comodel = self._get_concrete_model(comodel_name)
             if comodel is None:  # example skip ICMS100 class
                 return
-            if str(attr[1].type).startswith("typing.List"):
+            if isinstance(value, list):
                 # o2m
                 lines = []
                 for line in [li for li in value if li]:

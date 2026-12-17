@@ -46,6 +46,17 @@ class TestNFeIBSCBS(SavepointCase):
             }
         )
 
+        cls.tax_classification = cls.env[
+            "l10n_br_fiscal.tax.classification"
+        ].search([("code", "=", "000001")], limit=1) or cls.env[
+            "l10n_br_fiscal.tax.classification"
+        ].create(
+            {
+                "name": "Test Classification",
+                "code": "000001",
+            }
+        )
+
         # Create fiscal document
         cls.document = cls.env["l10n_br_fiscal.document"].create(
             {
@@ -64,6 +75,7 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         # Write computed fields directly for testing
@@ -92,6 +104,7 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line.write(
@@ -114,6 +127,7 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line.write(
@@ -152,7 +166,7 @@ class TestNFeIBSCBS(SavepointCase):
         tax_classification = self.env["l10n_br_fiscal.tax.classification"].create(
             {
                 "name": "Test Classification",
-                "code": "123",
+                "code": "000123",
             }
         )
 
@@ -192,6 +206,7 @@ class TestNFeIBSCBS(SavepointCase):
                 "quantity": 1.0,
                 "price_unit": 100.0,
                 "ibs_cst_id": ibs_cst.id,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line.write({"ibs_value": 10.0})
@@ -221,6 +236,7 @@ class TestNFeIBSCBS(SavepointCase):
                 "quantity": 1.0,
                 "price_unit": 100.0,
                 "cbs_cst_id": cbs_cst.id,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line.write({"cbs_value": 5.0})
@@ -237,13 +253,13 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id
             }
         )
         # Need at least a minimal value to pass the initial check
         # Then it will calculate from base and percent
         line.write(
             {
-                "ibs_value": 0.01,  # Minimal value to pass check
                 "ibs_percent": 10.0,
                 "ibs_base": 100.0,
             }
@@ -252,7 +268,7 @@ class TestNFeIBSCBS(SavepointCase):
         result = line._export_field("nfe40_IBSCBS", None, None)
         self.assertIsNotNone(result)
         # vIBSUF should use ibs_value directly when available
-        self.assertEqual(result.gIBSCBS.gIBSUF.vIBSUF, "0.01")
+        self.assertEqual(result.gIBSCBS.gIBSUF.vIBSUF, "10.00")
         self.assertEqual(result.gIBSCBS.gIBSUF.pIBSUF, "10.0000")
 
     def test_export_field_ibscbs_calculated_cbs(self):
@@ -263,13 +279,13 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id
             }
         )
         # Need at least a minimal value to pass the initial check
         # Then it will calculate from base and percent
         line.write(
             {
-                "cbs_value": 0.01,  # Minimal value to pass check
                 "cbs_percent": 5.0,
                 "cbs_base": 100.0,
             }
@@ -278,7 +294,7 @@ class TestNFeIBSCBS(SavepointCase):
         result = line._export_field("nfe40_IBSCBS", None, None)
         self.assertIsNotNone(result)
         # vCBS should use cbs_value directly when available
-        self.assertEqual(result.gIBSCBS.gCBS.vCBS, "0.01")
+        self.assertEqual(result.gIBSCBS.gCBS.vCBS, "5.00")
         self.assertEqual(result.gIBSCBS.gCBS.pCBS, "5.0000")
 
     def test_export_many2one_ibscbs(self):
@@ -289,6 +305,7 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line.write(
@@ -326,6 +343,7 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line.write(
@@ -408,12 +426,14 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line.write(
             {
                 "ibs_value": 10.0,
                 "ibs_base": 100.0,
+                "ibs_percent": 10.0
             }
         )
 
@@ -431,12 +451,14 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line.write(
             {
                 "cbs_value": 5.0,
                 "cbs_base": 100.0,
+                "cbs_percent": 5.0,
             }
         )
 
@@ -453,12 +475,14 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line1.write(
             {
                 "ibs_value": 10.0,
                 "ibs_base": 100.0,
+                "ibs_percent": 10.0,
             }
         )
 
@@ -468,12 +492,14 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 200.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line2.write(
             {
                 "ibs_value": 20.0,
                 "ibs_base": 200.0,
+                "ibs_percent": 10.0,
             }
         )
 
@@ -491,16 +517,18 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line.write(
             {
                 "ibs_value": 10.0,
                 "ibs_base": 100.0,
+                "ibs_percent": 10.0
             }
         )
 
-        result = self.document._export_field("nfe40_IBSCBSTot", None, None)
+        result = self.document._export_field("nfe40_IBSCBSTot", self.document, None)
         self.assertIsNotNone(result)
         self.assertEqual(result.vBCIBSCBS, "100.00")
         self.assertIsNotNone(result.gIBS)
@@ -509,7 +537,9 @@ class TestNFeIBSCBS(SavepointCase):
 
     def test_export_field_ibscbstot_without_values(self):
         """Test _export_field for IBSCBSTot without IBS/CBS values"""
-        result = self.document._export_field("nfe40_IBSCBSTot", None, None)
+        result = self.document.with_context(spec_schema="nfe")._export_field(
+            "nfe40_IBSCBSTot", self.document, None
+        )
         self.assertFalse(result)
 
     def test_export_many2one_ibscbstot_with_values(self):
@@ -520,6 +550,7 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id,
             }
         )
         line.write(
@@ -531,14 +562,18 @@ class TestNFeIBSCBS(SavepointCase):
 
         # The method checks if there are values and returns False if not
         # We test the logic through _export_field which is the main entry point
-        result = self.document._export_field("nfe40_IBSCBSTot", None, None)
+        result = self.document.with_context(spec_schema="nfe")._export_field(
+            "nfe40_IBSCBSTot", self.document, None
+        )
         # Should not return False when there are values
-        self.assertIsNotNone(result)
+        self.assertTrue(result)
 
     def test_export_many2one_ibscbstot_without_values(self):
         """Test _export_many2one for IBSCBSTot without values"""
         # Test through _export_field which is the main entry point
-        result = self.document._export_field("nfe40_IBSCBSTot", None, None)
+        result = self.document.with_context(spec_schema="nfe")._export_field(
+            "nfe40_IBSCBSTot", self.document, None
+        )
         self.assertFalse(result)
 
     def test_export_field_ibscbs_base_fallback(self):
@@ -549,6 +584,7 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id
             }
         )
         # No ibs_base or cbs_base, should use price_gross
@@ -567,6 +603,7 @@ class TestNFeIBSCBS(SavepointCase):
                 "product_id": self.product.id,
                 "quantity": 1.0,
                 "price_unit": 100.0,
+                "tax_classification_id": self.tax_classification.id
             }
         )
         line.write({"ibs_value": 10.0})
