@@ -109,6 +109,11 @@ TAX_DOMAIN_PCC = (TAX_DOMAIN_PIS, TAX_DOMAIN_COFINS, TAX_DOMAIN_CSLL)
 TAX_DOMAIN_PCC_RET = (TAX_DOMAIN_PIS_WH, TAX_DOMAIN_COFINS_WH, TAX_DOMAIN_CSLL_WH)
 
 
+# Taxes of the consumption tax reform (RTC, "Reforma Tributária do Consumo").
+# The IS is not here: the fiscal engine does not compute it.
+TAX_DOMAIN_RTC = (TAX_DOMAIN_IBS, TAX_DOMAIN_CBS)
+
+
 TAX_DOMAIN = [
     (TAX_DOMAIN_IPI, "IPI"),
     (TAX_DOMAIN_ICMS, "ICMS - Próprio"),
@@ -150,15 +155,13 @@ TAX_FRAMEWORK = [
     ("1", "1 - Simples Nacional"),
     ("2", "2 - Simples Nacional – excesso de sublimite da receita bruta"),
     ("3", "3 - Regime Normal"),
-    ("4", "4 - MEI - Microempreendedor Individual"),
 ]
 
 
 TAX_FRAMEWORK_SIMPLES = "1"
 TAX_FRAMEWORK_SIMPLES_EX = "2"
 TAX_FRAMEWORK_NORMAL = "3"
-TAX_FRAMEWORK_MEI = "4"
-TAX_FRAMEWORK_SIMPLES_ALL = ("1", "2", "4")
+TAX_FRAMEWORK_SIMPLES_ALL = ("1", "2")
 
 
 PROFIT_CALCULATION = [

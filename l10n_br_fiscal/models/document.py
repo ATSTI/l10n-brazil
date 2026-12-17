@@ -589,6 +589,10 @@ class Document(models.Model):
     def _compute_amount(self):
         return super()._compute_amount()
 
+    @api.depends("amount_total", "fiscal_line_ids.amount_rtc_not_included")
+    def _compute_fiscal_total_without_rtc(self):
+        return super()._compute_fiscal_total_without_rtc()
+
     @api.depends("partner_id", "has_vat_specification")
     def _compute_partner_cnpj_cpf(self):
         for record in self:

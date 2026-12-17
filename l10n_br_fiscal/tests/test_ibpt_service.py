@@ -2,10 +2,10 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 from unittest import mock
-
+from odoo.tests import tagged
 from .test_ibpt import TestIbpt, mocked_requests_get, not_every_day_test
 
-
+@tagged("post_install", "-at_install")
 class TestIbptService(TestIbpt):
     @classmethod
     def setUpClass(cls):

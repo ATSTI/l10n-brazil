@@ -246,6 +246,15 @@ class FiscalDocumentLineMixin(models.AbstractModel):
 
     amount_tax_not_included = fields.Monetary()
 
+    amount_rtc_not_included = fields.Monetary(
+        string="RTC Taxes not Included in Price",
+        help="Taxes of the consumption tax reform (RTC, 'Reforma Tributária do "
+        "Consumo': the IBS and the CBS) that this line charges on top of its "
+        "price; zero while they are included in the price. It keeps the "
+        "amount of when the taxes of the line were computed: a later change "
+        "in the tax groups does not change it.",
+    )
+
     amount_tax_withholding = fields.Monetary(string="Tax Withholding")
 
     fiscal_genre_id = fields.Many2one(

@@ -410,6 +410,15 @@ class FiscalDocumentMixinFields(models.AbstractModel):
         store=True,
     )
 
+    # Not named amount_*: _compute_amount sums those from the lines
+    fiscal_total_without_rtc = fields.Monetary(
+        string="Fiscal Total without RTC Taxes",
+        compute="_compute_fiscal_total_without_rtc",
+        help="Total of the document without the taxes of the consumption tax "
+        "reform (RTC: the IBS and the CBS) charged on top of the price. "
+        "It is the vNF of the NF-e.",
+    )
+
     amount_tax_withholding = fields.Monetary(
         string="Tax Withholding",
         compute="_compute_amount",

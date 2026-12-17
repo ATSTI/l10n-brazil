@@ -320,6 +320,9 @@ class FiscalDocumentLineMixinMethods(models.AbstractModel):
                 "amount_tax_not_included": compute_result.get(
                     "amount_not_included", 0.0
                 ),
+                "amount_rtc_not_included": compute_result.get(
+                    "amount_rtc_not_included", 0.0
+                ),
                 "amount_tax_withholding": compute_result.get("amount_withholding", 0.0),
                 "estimate_tax": compute_result.get("estimate_tax", 0.0),
             }

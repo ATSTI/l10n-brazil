@@ -17,6 +17,7 @@ from ..constants.fiscal import (
     TAX_BASE_TYPE,
     TAX_BASE_TYPE_PERCENT,
     TAX_BASE_TYPE_VALUE,
+    TAX_DOMAIN_RTC,
 )
 from ..constants.icms import (
     ICMS_BASE_TYPE,
@@ -724,6 +725,8 @@ class Tax(models.Model):
             {
                 'amount_included': float
                 'amount_not_included': float
+                'amount_rtc_not_included': float, IBS and CBS share of
+                    'amount_not_included'
                 'amount_withholding': float
                 'taxes': dict
             }
@@ -731,6 +734,7 @@ class Tax(models.Model):
         result_amounts = {
             "amount_included": 0.00,
             "amount_not_included": 0.00,
+            "amount_rtc_not_included": 0.00,
             "amount_withholding": 0.00,
             "estimate_tax": 0.00,
             "taxes": {},
@@ -759,6 +763,10 @@ class Tax(models.Model):
                 result_amounts["amount_not_included"] += taxes[tax.tax_domain].get(
                     "tax_value", 0.00
                 )
+                if tax.tax_domain in TAX_DOMAIN_RTC:
+                    result_amounts["amount_rtc_not_included"] += taxes[
+                        tax.tax_domain
+                    ].get("tax_value", 0.00)
 
             if taxes[tax.tax_domain]["tax_withholding"]:
                 result_amounts["amount_withholding"] += taxes[tax.tax_domain].get(

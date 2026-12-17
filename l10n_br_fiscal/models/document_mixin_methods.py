@@ -86,6 +86,16 @@ class FiscalDocumentMixinMethods(models.AbstractModel):
         amount_fields = [f for f in fields if f.startswith("amount_")]
         return amount_fields
 
+
+    @api.depends("amount_total")
+    def _compute_fiscal_total_without_rtc(self):
+        """Take out of the total the IBS and the CBS that each line stored as
+        charged on top of its price when its taxes were computed."""
+        for doc in self:
+            doc.fiscal_total_without_rtc = doc.amount_total - sum(
+                line.amount_rtc_not_included for line in doc._get_amount_lines()
+            )
+
     def _compute_amount(self):
         fields = self._get_amount_fields()
         for doc in self:

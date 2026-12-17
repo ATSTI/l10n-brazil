@@ -8,7 +8,7 @@ from os import environ
 from decorator import decorate
 from erpbrasil.base import misc
 
-from odoo.tests import SavepointCase
+from odoo.tests import SavepointCase, tagged
 from odoo.tools import config as odooconfig
 
 from odoo.addons.l10n_br_fiscal.models.ibpt import (
@@ -78,7 +78,7 @@ def mocked_requests_get(*args, **kwargs):
         200,
     )
 
-
+@tagged("post_install", "-at_install")
 class TestIbpt(SavepointCase):
     @classmethod
     def setUpClass(cls):
