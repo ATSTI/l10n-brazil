@@ -37,6 +37,7 @@
         "data/l10n_br_fiscal.tax.pis.cofins.csv",
         "data/l10n_br_fiscal_server_action.xml",
         "data/l10n_br_fiscal.tax.classification.csv",
+        "data/l10n_br_fiscal.national.taxation.code.csv",
         "data/l10n_br_fiscal.operation.indicator.csv",
         "data/ir_cron.xml",
         "data/l10n_br_fiscal_comment_data.xml",
